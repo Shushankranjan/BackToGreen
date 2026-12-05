@@ -1,0 +1,9 @@
+node_modules
+dist
+.next
+coverage
+.env
+.env.local
+*.tsbuildinfo
+pnpm-lock.yaml
+CI Failure Analyzer — PRD and Phased Build Plan.md
