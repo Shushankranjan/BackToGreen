@@ -16,31 +16,38 @@ import type {
   WebhookStore,
 } from './store.js';
 
+type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+
 /**
  * PostgreSQL-backed WebhookStore using Drizzle ORM.
  */
 export class DrizzleWebhookStore implements WebhookStore {
-  public constructor(private readonly db: Database) {}
+  public constructor(private readonly db: Database | Transaction) {}
 
-  public async recordDeliveryIfNew(deliveryId: string, eventType: string): Promise<boolean> {
-    const inserted = await this.db
-      .insert(webhookEvents)
-      .values({
-        github_delivery_id: deliveryId,
-        event_type: eventType,
-        processed: false,
-      })
-      .onConflictDoNothing({ target: webhookEvents.github_delivery_id })
-      .returning({ id: webhookEvents.id });
+  public async processDelivery<T>(
+    deliveryId: string,
+    eventType: string,
+    process: (store: WebhookStore) => Promise<T>,
+  ): Promise<{ duplicate: true } | { duplicate: false; result: T }> {
+    return this.db.transaction(async (tx) => {
+      const inserted = await tx
+        .insert(webhookEvents)
+        .values({
+          github_delivery_id: deliveryId,
+          event_type: eventType,
+          processed: false,
+        })
+        .onConflictDoNothing({ target: webhookEvents.github_delivery_id })
+        .returning({ id: webhookEvents.id });
 
-    return inserted.length > 0;
-  }
-
-  public async markDeliveryProcessed(deliveryId: string): Promise<void> {
-    await this.db
-      .update(webhookEvents)
-      .set({ processed: true, updated_at: new Date() })
-      .where(eq(webhookEvents.github_delivery_id, deliveryId));
+      if (inserted.length === 0) return { duplicate: true } as const;
+      const result = await process(new DrizzleWebhookStore(tx));
+      await tx
+        .update(webhookEvents)
+        .set({ processed: true, updated_at: new Date() })
+        .where(eq(webhookEvents.github_delivery_id, deliveryId));
+      return { duplicate: false, result } as const;
+    });
   }
 
   public async upsertInstallation(input: UpsertInstallationInput): Promise<{ id: string }> {

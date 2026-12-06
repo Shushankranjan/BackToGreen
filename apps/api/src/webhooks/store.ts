@@ -26,8 +26,11 @@ export interface UpsertWorkflowRunInput {
 }
 
 export interface WebhookStore {
-  recordDeliveryIfNew(deliveryId: string, eventType: string): Promise<boolean>;
-  markDeliveryProcessed(deliveryId: string): Promise<void>;
+  processDelivery<T>(
+    deliveryId: string,
+    eventType: string,
+    process: (store: WebhookStore) => Promise<T>,
+  ): Promise<{ duplicate: true } | { duplicate: false; result: T }>;
   upsertInstallation(input: UpsertInstallationInput): Promise<{ id: string }>;
   findInstallationByGithubId(githubInstallationId: number): Promise<{ id: string } | null>;
   updateInstallationStatus(githubInstallationId: number, status: InstallationStatus): Promise<void>;
@@ -49,20 +52,30 @@ export class InMemoryWebhookStore implements WebhookStore {
   >();
   public readonly workflowRuns = new Map<number, UpsertWorkflowRunInput & { id: string }>();
 
-  public recordDeliveryIfNew(deliveryId: string, eventType: string): Promise<boolean> {
-    if (this.deliveries.has(deliveryId)) {
-      return Promise.resolve(false);
-    }
-    this.deliveries.set(deliveryId, { eventType, processed: false });
-    return Promise.resolve(true);
-  }
+  private readonly pending = new Map<string, Promise<void>>();
 
-  public markDeliveryProcessed(deliveryId: string): Promise<void> {
-    const existing = this.deliveries.get(deliveryId);
-    if (existing) {
-      existing.processed = true;
+  public async processDelivery<T>(
+    deliveryId: string,
+    eventType: string,
+    process: (store: WebhookStore) => Promise<T>,
+  ): Promise<{ duplicate: true } | { duplicate: false; result: T }> {
+    while (this.pending.has(deliveryId)) await this.pending.get(deliveryId);
+    if (this.deliveries.has(deliveryId)) return { duplicate: true };
+    let release!: () => void;
+    this.pending.set(
+      deliveryId,
+      new Promise<void>((resolve) => {
+        release = resolve;
+      }),
+    );
+    try {
+      const result = await process(this);
+      this.deliveries.set(deliveryId, { eventType, processed: true });
+      return { duplicate: false, result };
+    } finally {
+      this.pending.delete(deliveryId);
+      release();
     }
-    return Promise.resolve();
   }
 
   public upsertInstallation(input: UpsertInstallationInput): Promise<{ id: string }> {

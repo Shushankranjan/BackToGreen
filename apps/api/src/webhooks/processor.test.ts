@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createLogger } from '../logger.js';
 import { processGitHubWebhook } from './processor.js';
 import { InMemoryWebhookStore } from './store.js';
@@ -13,6 +13,41 @@ function sign(rawBody: Buffer): string {
 }
 
 describe('processGitHubWebhook', () => {
+  it('retries a delivery when processing fails', async () => {
+    const store = new InMemoryWebhookStore();
+    const logger = createLogger('test-api', 'error', () => {});
+    const upsert = vi
+      .spyOn(store, 'upsertInstallation')
+      .mockRejectedValueOnce(new Error('database unavailable'));
+    const rawBody = Buffer.from(JSON.stringify(installationCreated));
+    const request = {
+      rawBody,
+      headers: { event: 'installation', deliveryId: 'retry', signature256: sign(rawBody) },
+    };
+    const deps = { webhookSecret: SECRET, store, logger };
+    expect((await processGitHubWebhook(request, deps)).statusCode).toBe(500);
+    expect((await processGitHubWebhook(request, deps)).statusCode).toBe(200);
+    expect(upsert).toHaveBeenCalledTimes(2);
+    expect(store.installations.size).toBe(1);
+  });
+
+  it('processes concurrent duplicate deliveries only once', async () => {
+    const store = new InMemoryWebhookStore();
+    const logger = createLogger('test-api', 'error', () => {});
+    const upsert = vi.spyOn(store, 'upsertInstallation');
+    const rawBody = Buffer.from(JSON.stringify(installationCreated));
+    const request = {
+      rawBody,
+      headers: { event: 'installation', deliveryId: 'concurrent', signature256: sign(rawBody) },
+    };
+    const deps = { webhookSecret: SECRET, store, logger };
+    const results = await Promise.all([
+      processGitHubWebhook(request, deps),
+      processGitHubWebhook(request, deps),
+    ]);
+    expect(results.map((result) => result.body.status).sort()).toEqual(['duplicate', 'ok']);
+    expect(upsert).toHaveBeenCalledTimes(1);
+  });
   it('returns 401 for bad signatures', async () => {
     const store = new InMemoryWebhookStore();
     const logger = createLogger('test-api', 'error', () => {});

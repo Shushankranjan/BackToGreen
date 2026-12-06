@@ -60,39 +60,38 @@ export async function processGitHubWebhook(
     return { statusCode: 400, body: { error: 'Invalid JSON payload' } };
   }
 
-  const isNewDelivery = await store.recordDeliveryIfNew(deliveryId, eventType);
-  if (!isNewDelivery) {
-    logger.info('Ignoring duplicate webhook delivery', { eventType, deliveryId });
-    return { statusCode: 200, body: { status: 'duplicate', deliveryId } };
-  }
-
   try {
-    let result;
-    switch (eventType) {
-      case 'installation':
-        result = await handleInstallationEvent(parsedPayload, store, logger);
-        break;
-      case 'installation_repositories':
-        result = await handleInstallationRepositoriesEvent(parsedPayload, store, logger);
-        break;
-      case 'workflow_run':
-        result = await handleWorkflowRunEvent(parsedPayload, store, logger);
-        break;
-      default:
-        logger.info('Ignoring unhandled webhook event type', { eventType, deliveryId });
-        await store.markDeliveryProcessed(deliveryId);
-        return { statusCode: 200, body: { status: 'ignored', eventType } };
-    }
+    const delivery = await store.processDelivery(deliveryId, eventType, async (store) => {
+      let result;
+      switch (eventType) {
+        case 'installation':
+          result = await handleInstallationEvent(parsedPayload, store, logger);
+          break;
+        case 'installation_repositories':
+          result = await handleInstallationRepositoriesEvent(parsedPayload, store, logger);
+          break;
+        case 'workflow_run':
+          result = await handleWorkflowRunEvent(parsedPayload, store, logger);
+          break;
+        default:
+          logger.info('Ignoring unhandled webhook event type', { eventType, deliveryId });
+          return { statusCode: 200, body: { status: 'ignored', eventType } };
+      }
 
-    await store.markDeliveryProcessed(deliveryId);
-    return {
-      statusCode: 200,
-      body: {
-        status: 'ok',
-        eventType,
-        ...result,
-      },
-    };
+      return {
+        statusCode: 200,
+        body: {
+          status: 'ok',
+          eventType,
+          ...result,
+        },
+      };
+    });
+    if (delivery.duplicate) {
+      logger.info('Ignoring duplicate webhook delivery', { eventType, deliveryId });
+      return { statusCode: 200, body: { status: 'duplicate', deliveryId } };
+    }
+    return delivery.result;
   } catch (error) {
     if (error instanceof ZodError) {
       logger.warn('Webhook payload validation failed', {

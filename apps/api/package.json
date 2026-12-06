@@ -16,6 +16,7 @@
     "start": "tsx src/server.ts",
     "tunnel": "tsx --env-file=../../.env src/tunnel.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run --exclude '**/*.integration.test.ts'",
+    "test:db": "vitest run src/webhooks/webhook.integration.test.ts"
   }
 }

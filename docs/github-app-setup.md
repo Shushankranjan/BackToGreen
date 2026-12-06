@@ -76,3 +76,12 @@ This guide explains how to register the FailScope GitHub App, configure its perm
 
 4. Push a commit that fails a GitHub Actions workflow on the test repository.
    - `POST /webhooks/github` verifies `X-Hub-Signature-256`, records `X-GitHub-Delivery` for idempotency, saves the `workflow_runs` row, and logs `"would enqueue"` when `conclusion === "failure"`.
+
+To run the PostgreSQL-backed webhook integration tests, set `DATABASE_URL` to a dedicated test database, apply migrations, and run:
+
+```bash
+pnpm --filter @failscope/db db:migrate
+pnpm --filter @failscope/api test:db
+```
+
+The tests write fixture data to that database. They exercise signed HTTP requests, duplicate deliveries, and transaction rollback; the real GitHub delivery above is a separate end-to-end check.
