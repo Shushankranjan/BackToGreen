@@ -1,0 +1,24 @@
+{
+  "action": "completed",
+  "installation": {
+    "id": 987654
+  },
+  "repository": {
+    "id": 11223344,
+    "full_name": "acme-org/web-app",
+    "private": true
+  },
+  "workflow_run": {
+    "id": 4455667788,
+    "name": "CI",
+    "head_sha": "abc123def4567890",
+    "head_branch": "feat/webhook-receiver",
+    "conclusion": "failure",
+    "html_url": "https://github.com/acme-org/web-app/actions/runs/4455667788",
+    "pull_requests": [
+      {
+        "number": 42
+      }
+    ]
+  }
+}

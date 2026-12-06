@@ -12,7 +12,7 @@ AI-powered GitHub Actions CI failure analyzer. When a workflow run fails, FailSc
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 22.13+
 - pnpm 11+
 
 ## Setup
@@ -58,4 +58,13 @@ Run from the repository root:
    pnpm --filter @failscope/db db:migrate
    pnpm --filter @failscope/db db:seed
    pnpm --filter @failscope/db test:db
+   ```
+
+## Running the API server (Webhook Receiver)
+
+1. Follow [docs/github-app-setup.md](docs/github-app-setup.md) to configure `GITHUB_WEBHOOK_SECRET` and your local tunnel.
+2. Start the API server:
+
+   ```bash
+   pnpm --filter @failscope/api dev
    ```

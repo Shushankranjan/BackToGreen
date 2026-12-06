@@ -4,9 +4,17 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@failscope/shared": "workspace:*"
+    "@failscope/db": "workspace:*",
+    "@failscope/shared": "workspace:*",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2"
   },
   "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/server.ts",
+    "start": "tsx src/server.ts",
+    "tunnel": "tsx --env-file=../../.env src/tunnel.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run"
   }

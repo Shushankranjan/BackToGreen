@@ -5,7 +5,7 @@
   "description": "FailScope — AI-powered CI failure analyzer for GitHub Actions",
   "packageManager": "pnpm@11.7.0",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   },
   "scripts": {
     "lint": "eslint . && prettier --check .",

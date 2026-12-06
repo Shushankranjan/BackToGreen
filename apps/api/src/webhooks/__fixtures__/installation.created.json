@@ -1,0 +1,17 @@
+{
+  "action": "created",
+  "installation": {
+    "id": 987654,
+    "account": {
+      "login": "acme-org",
+      "type": "Organization"
+    }
+  },
+  "repositories": [
+    {
+      "id": 11223344,
+      "full_name": "acme-org/web-app",
+      "private": true
+    }
+  ]
+}

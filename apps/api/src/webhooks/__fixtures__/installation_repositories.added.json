@@ -1,0 +1,18 @@
+{
+  "action": "added",
+  "installation": {
+    "id": 987654,
+    "account": {
+      "login": "acme-org",
+      "type": "Organization"
+    }
+  },
+  "repositories_added": [
+    {
+      "id": 55667788,
+      "full_name": "acme-org/api-service",
+      "private": false
+    }
+  ],
+  "repositories_removed": []
+}

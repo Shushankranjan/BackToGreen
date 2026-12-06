@@ -1,0 +1,20 @@
+{
+  "action": "completed",
+  "installation": {
+    "id": 987654
+  },
+  "repository": {
+    "id": 11223344,
+    "full_name": "acme-org/web-app",
+    "private": true
+  },
+  "workflow_run": {
+    "id": 4455667799,
+    "name": "CI",
+    "head_sha": "def456abc1237890",
+    "head_branch": "main",
+    "conclusion": "success",
+    "html_url": "https://github.com/acme-org/web-app/actions/runs/4455667799",
+    "pull_requests": []
+  }
+}
