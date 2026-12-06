@@ -7,6 +7,7 @@ AI-powered GitHub Actions CI failure analyzer. When a workflow run fails, FailSc
 - `apps/api` (`@failscope/api`) — HTTP API and GitHub webhook receiver
 - `apps/worker` (`@failscope/worker`) — Background job worker for log fetching, AI analysis, and PR commenting
 - `apps/web` (`@failscope/web`) — Next.js web dashboard
+- `packages/db` (`@failscope/db`) — PostgreSQL Drizzle schema, migrations, and seed script
 - `packages/shared` (`@failscope/shared`) — Shared TypeScript types, schemas, and utilities
 
 ## Prerequisites
@@ -35,4 +36,26 @@ Run from the repository root:
 - `pnpm lint` — Run ESLint and Prettier formatting checks across the workspace
 - `pnpm format` — Format files with Prettier
 - `pnpm typecheck` — Run strict TypeScript typechecking across all packages
-- `pnpm test` — Run Vitest test suites across all packages
+- `pnpm test` — Run Vitest unit test suites across all packages
+
+## Database (Local Postgres)
+
+1. Start PostgreSQL via Docker Compose:
+
+   ```bash
+   docker compose up -d
+   ```
+
+2. Set `DATABASE_URL` in `.env`:
+
+   ```env
+   DATABASE_URL=postgresql://failscope:failscope@localhost:5432/failscope
+   ```
+
+3. Run migrations, seed, and database integration tests:
+
+   ```bash
+   pnpm --filter @failscope/db db:migrate
+   pnpm --filter @failscope/db db:seed
+   pnpm --filter @failscope/db test:db
+   ```

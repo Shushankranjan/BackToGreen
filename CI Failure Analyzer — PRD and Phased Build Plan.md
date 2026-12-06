@@ -4,7 +4,7 @@
 
 ## 2. Product overview
 
-**One-line pitch:** When a GitHub Actions run fails, BackToGreen reads the logs, asks an AI what went wrong, and posts a clear explanation on the pull request.
+**One-line pitch:** When a GitHub Actions run fails, FailScope reads the logs, asks an AI what went wrong, and posts a clear explanation on the pull request.
 
 **Problem:** Developers waste time scrolling through hundreds of lines of CI logs to find one error.
 
