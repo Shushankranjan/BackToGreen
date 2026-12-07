@@ -68,20 +68,20 @@ This guide explains how to register the FailScope GitHub App, configure its perm
    pnpm --filter @failscope/db db:migrate
    ```
 
-3. Start the API server:
+3. Configure the source queue and dead-letter queue as described in [Running Phase 3](../README.md#running-phase-3). Start the API and worker in separate terminals:
 
    ```bash
    pnpm --filter @failscope/api dev
+   pnpm --filter @failscope/worker dev
    ```
 
 4. Push a commit that fails a GitHub Actions workflow on the test repository.
-   - `POST /webhooks/github` verifies `X-Hub-Signature-256`, records `X-GitHub-Delivery` for idempotency, saves the `workflow_runs` row, and logs `"would enqueue"` when `conclusion === "failure"`.
+   - `POST /webhooks/github` verifies `X-Hub-Signature-256`, records `X-GitHub-Delivery` for idempotency, saves the `workflow_runs` row, and enqueues an analysis when `conclusion === "failure"`. Check that the worker moves the corresponding `analyses` row to `done` and saves placeholder text.
 
-To run the PostgreSQL-backed webhook integration tests, set `DATABASE_URL` to a dedicated test database, apply migrations, and run:
+To run the PostgreSQL-backed webhook integration tests, set `DATABASE_URL` to a dedicated test database and run:
 
 ```bash
-pnpm --filter @failscope/db db:migrate
 pnpm --filter @failscope/api test:db
 ```
 
-The tests write fixture data to that database. They exercise signed HTTP requests, duplicate deliveries, and transaction rollback; the real GitHub delivery above is a separate end-to-end check.
+The tests apply migrations and exercise signed HTTP requests, duplicate deliveries, transaction rollback, and worker retries using the in-memory queue.

@@ -1,3 +1,4 @@
+import type { AnalysisQueue } from '@failscope/queue';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { API_SERVICE_NAME } from './index.js';
 import type { Logger } from './logger.js';
@@ -9,6 +10,7 @@ const MAX_BODY_BYTES = 5 * 1024 * 1024;
 export interface ApiServerDeps {
   webhookSecret: string;
   store: WebhookStore;
+  queue: Pick<AnalysisQueue, 'enqueue'>;
   logger: Logger;
 }
 
@@ -101,9 +103,7 @@ export function createApiServer(deps: ApiServerDeps): Server {
             sendJson(res, 413, { error: error.message });
             return;
           }
-          deps.logger.error('Unhandled webhook request error', {
-            errorMessage: error instanceof Error ? error.message : 'Unknown error',
-          });
+          deps.logger.error('Unhandled webhook request error');
           sendJson(res, 500, { error: 'Internal server error' });
         }
         return;

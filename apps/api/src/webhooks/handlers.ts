@@ -1,3 +1,4 @@
+import type { AnalysisQueue } from '@failscope/queue';
 import type { InstallationStatus } from '@failscope/shared';
 import type { Logger } from '../logger.js';
 import {
@@ -11,7 +12,7 @@ import type { WebhookStore } from './store.js';
 export interface HandlerResult {
   handled: boolean;
   action?: string;
-  wouldEnqueue?: boolean;
+  enqueued?: boolean;
   reason?: string;
 }
 
@@ -121,12 +122,13 @@ export async function handleInstallationRepositoriesEvent(
 }
 
 /**
- * Handles GitHub `workflow_run` webhook events: saves completed runs and logs "would enqueue" on failure.
+ * Handles GitHub `workflow_run` webhook events: saves completed runs and queues analysis on failure.
  */
 export async function handleWorkflowRunEvent(
   rawPayload: unknown,
   store: WebhookStore,
   logger: Logger,
+  queue: Pick<AnalysisQueue, 'enqueue'>,
 ): Promise<HandlerResult> {
   const payload = workflowRunEventSchema.parse(rawPayload);
 
@@ -172,14 +174,9 @@ export async function handleWorkflowRunEvent(
   });
 
   if (conclusion === 'failure') {
-    logger.info('would enqueue', {
-      workflowRunId: savedRun.id,
-      githubRunId: payload.workflow_run.id,
-      repository: payload.repository.full_name,
-      pullRequestNumber,
-      conclusion,
-    });
-    return { handled: true, action: payload.action, wouldEnqueue: true };
+    const analysis = await store.createQueuedAnalysis(savedRun.id);
+    await queue.enqueue({ analysis_id: analysis.id, workflow_run_id: savedRun.id });
+    return { handled: true, action: payload.action, enqueued: true };
   }
 
   logger.info('Saved non-failure workflow_run', {
@@ -187,5 +184,5 @@ export async function handleWorkflowRunEvent(
     githubRunId: payload.workflow_run.id,
     conclusion,
   });
-  return { handled: true, action: payload.action, wouldEnqueue: false };
+  return { handled: true, action: payload.action, enqueued: false };
 }

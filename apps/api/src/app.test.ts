@@ -1,3 +1,4 @@
+import { FakeQueue } from '@failscope/queue';
 import { createHmac } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -36,7 +37,12 @@ describe('API HTTP server', () => {
   }> {
     const store = new InMemoryWebhookStore();
     const logger = createLogger('test-api', 'error', () => {});
-    const server = createApiServer({ webhookSecret: SECRET, store, logger });
+    const server = createApiServer({
+      webhookSecret: SECRET,
+      store,
+      logger,
+      queue: new FakeQueue(),
+    });
     servers.push(server);
 
     await new Promise<void>((resolve) => {

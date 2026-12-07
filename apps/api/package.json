@@ -5,10 +5,12 @@
   "type": "module",
   "dependencies": {
     "@failscope/db": "workspace:*",
+    "@failscope/queue": "workspace:*",
     "@failscope/shared": "workspace:*",
     "zod": "^3.25.0"
   },
   "devDependencies": {
+    "@failscope/worker": "workspace:*",
     "tsx": "^4.19.2"
   },
   "scripts": {
@@ -17,6 +19,7 @@
     "tunnel": "tsx --env-file=../../.env src/tunnel.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run --exclude '**/*.integration.test.ts'",
-    "test:db": "vitest run src/webhooks/webhook.integration.test.ts"
+    "test:db": "node --env-file-if-exists=../../.env --run test:db:vitest",
+    "test:db:vitest": "vitest run src/webhooks/webhook.integration.test.ts"
   }
 }

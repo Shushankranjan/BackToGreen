@@ -4,10 +4,21 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@failscope/db": "workspace:*",
+    "@failscope/queue": "workspace:*",
     "@failscope/shared": "workspace:*"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev": "tsx watch --env-file=../../.env src/main.ts",
+    "start": "tsx src/main.ts"
+  },
+  "exports": {
+    "./worker": "./src/worker.ts",
+    "./store": "./src/store.ts"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.2"
   }
 }

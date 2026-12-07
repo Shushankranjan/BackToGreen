@@ -1,4 +1,5 @@
 import {
+  analyses,
   and,
   eq,
   inArray,
@@ -153,6 +154,15 @@ export class DrizzleWebhookStore implements WebhookStore {
       .limit(1);
 
     return row ?? null;
+  }
+
+  public async createQueuedAnalysis(workflowRunId: string): Promise<{ id: string }> {
+    const [row] = await this.db
+      .insert(analyses)
+      .values({ workflow_run_id: workflowRunId, status: 'queued' })
+      .returning({ id: analyses.id });
+    if (!row) throw new Error('Failed to create queued analysis.');
+    return row;
   }
 
   public async upsertWorkflowRun(input: UpsertWorkflowRunInput): Promise<{ id: string }> {

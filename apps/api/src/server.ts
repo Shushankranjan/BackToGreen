@@ -1,3 +1,4 @@
+import { createSqsQueue } from '@failscope/queue';
 import { createDbClient } from '@failscope/db';
 import { createApiServer } from './app.js';
 import { loadApiConfig } from './config.js';
@@ -14,6 +15,7 @@ function startServer(): void {
   const server = createApiServer({
     webhookSecret: config.webhookSecret,
     store,
+    queue: createSqsQueue(),
     logger,
   });
 

@@ -1,3 +1,4 @@
+import { FakeQueue } from '@failscope/queue';
 import { createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import { createLogger } from '../logger.js';
@@ -24,7 +25,7 @@ describe('processGitHubWebhook', () => {
       rawBody,
       headers: { event: 'installation', deliveryId: 'retry', signature256: sign(rawBody) },
     };
-    const deps = { webhookSecret: SECRET, store, logger };
+    const deps = { webhookSecret: SECRET, store, logger, queue: new FakeQueue() };
     expect((await processGitHubWebhook(request, deps)).statusCode).toBe(500);
     expect((await processGitHubWebhook(request, deps)).statusCode).toBe(200);
     expect(upsert).toHaveBeenCalledTimes(2);
@@ -40,7 +41,7 @@ describe('processGitHubWebhook', () => {
       rawBody,
       headers: { event: 'installation', deliveryId: 'concurrent', signature256: sign(rawBody) },
     };
-    const deps = { webhookSecret: SECRET, store, logger };
+    const deps = { webhookSecret: SECRET, store, logger, queue: new FakeQueue() };
     const results = await Promise.all([
       processGitHubWebhook(request, deps),
       processGitHubWebhook(request, deps),
@@ -62,7 +63,7 @@ describe('processGitHubWebhook', () => {
           signature256: 'sha256=0000000000000000000000000000000000000000000000000000000000000000',
         },
       },
-      { webhookSecret: SECRET, store, logger },
+      { webhookSecret: SECRET, store, logger, queue: new FakeQueue() },
     );
 
     expect(response.statusCode).toBe(401);
@@ -83,7 +84,7 @@ describe('processGitHubWebhook', () => {
           signature256: sign(installBody),
         },
       },
-      { webhookSecret: SECRET, store, logger },
+      { webhookSecret: SECRET, store, logger, queue: new FakeQueue() },
     );
 
     const runBody = Buffer.from(JSON.stringify(workflowFailure), 'utf8');
@@ -96,7 +97,7 @@ describe('processGitHubWebhook', () => {
           signature256: sign(runBody),
         },
       },
-      { webhookSecret: SECRET, store, logger },
+      { webhookSecret: SECRET, store, logger, queue: new FakeQueue() },
     );
     expect(first.statusCode).toBe(200);
     expect(first.body.status).toBe('ok');
@@ -110,7 +111,7 @@ describe('processGitHubWebhook', () => {
           signature256: sign(runBody),
         },
       },
-      { webhookSecret: SECRET, store, logger },
+      { webhookSecret: SECRET, store, logger, queue: new FakeQueue() },
     );
     expect(duplicate.statusCode).toBe(200);
     expect(duplicate.body.status).toBe('duplicate');
@@ -131,7 +132,7 @@ describe('processGitHubWebhook', () => {
           signature256: sign(rawBody),
         },
       },
-      { webhookSecret: SECRET, store, logger },
+      { webhookSecret: SECRET, store, logger, queue: new FakeQueue() },
     );
 
     expect(response.statusCode).toBe(200);

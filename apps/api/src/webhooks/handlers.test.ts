@@ -1,3 +1,4 @@
+import { FakeQueue } from '@failscope/queue';
 import { describe, expect, it } from 'vitest';
 import { createLogger } from '../logger.js';
 import {
@@ -86,30 +87,34 @@ describe('webhook handlers', () => {
     expect(store.repositories.get(55667788)?.active).toBe(false);
   });
 
-  it('saves failed workflow_run and logs "would enqueue"', async () => {
+  it('saves failed workflow_run and enqueues an analysis', async () => {
     const store = new InMemoryWebhookStore();
-    const { logger, entries } = createTestLogger();
+    const { logger } = createTestLogger();
+    const queue = new FakeQueue();
 
     await handleInstallationEvent(installationCreated, store, logger);
-    const result = await handleWorkflowRunEvent(workflowFailure, store, logger);
+    const result = await handleWorkflowRunEvent(workflowFailure, store, logger, queue);
 
-    expect(result).toEqual({ handled: true, action: 'completed', wouldEnqueue: true });
+    expect(result).toEqual({ handled: true, action: 'completed', enqueued: true });
     const savedRun = store.workflowRuns.get(4455667788);
     expect(savedRun?.conclusion).toBe('failure');
     expect(savedRun?.pullRequestNumber).toBe(42);
-    expect(entries.some((entry) => entry.message === 'would enqueue')).toBe(true);
+    const delivery = await queue.receive();
+    expect(delivery?.job?.analysis_id).toMatch(/^[a-f0-9-]{36}$/);
+    expect(delivery?.job?.workflow_run_id).toBe(savedRun?.id);
   });
 
-  it('saves successful workflow_run without logging "would enqueue"', async () => {
+  it('saves successful workflow_run without enqueueing', async () => {
     const store = new InMemoryWebhookStore();
-    const { logger, entries } = createTestLogger();
+    const { logger } = createTestLogger();
+    const queue = new FakeQueue();
 
     await handleInstallationEvent(installationCreated, store, logger);
-    const result = await handleWorkflowRunEvent(workflowSuccess, store, logger);
+    const result = await handleWorkflowRunEvent(workflowSuccess, store, logger, queue);
 
-    expect(result).toEqual({ handled: true, action: 'completed', wouldEnqueue: false });
+    expect(result).toEqual({ handled: true, action: 'completed', enqueued: false });
     expect(store.workflowRuns.get(4455667799)?.conclusion).toBe('success');
-    expect(entries.some((entry) => entry.message === 'would enqueue')).toBe(false);
+    expect(await queue.receive()).toBeNull();
   });
 
   it('ignores non-completed workflow_run actions', async () => {
@@ -120,6 +125,7 @@ describe('webhook handlers', () => {
       { ...workflowFailure, action: 'requested' },
       store,
       logger,
+      new FakeQueue(),
     );
 
     expect(result).toEqual({ handled: false, action: 'requested', reason: 'ignored_action' });

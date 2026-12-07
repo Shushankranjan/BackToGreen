@@ -37,6 +37,7 @@ export interface WebhookStore {
   upsertRepositories(installationId: string, repos: UpsertRepositoryInput[]): Promise<void>;
   deactivateRepositories(installationId: string, githubRepoIds: number[]): Promise<void>;
   findRepositoryByGithubId(githubRepoId: number): Promise<{ id: string } | null>;
+  createQueuedAnalysis(workflowRunId: string): Promise<{ id: string }>;
   upsertWorkflowRun(input: UpsertWorkflowRunInput): Promise<{ id: string }>;
 }
 
@@ -140,6 +141,10 @@ export class InMemoryWebhookStore implements WebhookStore {
   public findRepositoryByGithubId(githubRepoId: number): Promise<{ id: string } | null> {
     const found = this.repositories.get(githubRepoId);
     return Promise.resolve(found ? { id: found.id } : null);
+  }
+
+  public createQueuedAnalysis(): Promise<{ id: string }> {
+    return Promise.resolve({ id: randomUUID() });
   }
 
   public upsertWorkflowRun(input: UpsertWorkflowRunInput): Promise<{ id: string }> {

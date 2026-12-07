@@ -1,3 +1,4 @@
+import type { AnalysisQueue } from '@failscope/queue';
 import { ZodError } from 'zod';
 import type { Logger } from '../logger.js';
 import {
@@ -30,6 +31,7 @@ export async function processGitHubWebhook(
   deps: {
     webhookSecret: string;
     store: WebhookStore;
+    queue: Pick<AnalysisQueue, 'enqueue'>;
     logger: Logger;
   },
 ): Promise<WebhookResponse> {
@@ -71,7 +73,7 @@ export async function processGitHubWebhook(
           result = await handleInstallationRepositoriesEvent(parsedPayload, store, logger);
           break;
         case 'workflow_run':
-          result = await handleWorkflowRunEvent(parsedPayload, store, logger);
+          result = await handleWorkflowRunEvent(parsedPayload, store, logger, deps.queue);
           break;
         default:
           logger.info('Ignoring unhandled webhook event type', { eventType, deliveryId });
@@ -105,7 +107,6 @@ export async function processGitHubWebhook(
     logger.error('Failed to process webhook event', {
       eventType,
       deliveryId,
-      errorMessage: error instanceof Error ? error.message : 'Unknown error',
     });
     return { statusCode: 500, body: { error: 'Internal server error' } };
   }
