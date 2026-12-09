@@ -1,0 +1,12 @@
+F                                                                        [100%]
+=================================== FAILURES ===================================
+__________________________________ test_count __________________________________
+
+    def test_count():
+>       assert 1 == 2
+E       assert 1 == 2
+
+test_count.py:2: AssertionError
+=========================== short test summary info ============================
+FAILED test_count.py::test_count - assert 1 == 2
+1 failed in 0.04s

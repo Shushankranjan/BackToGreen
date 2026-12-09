@@ -7,10 +7,13 @@ export interface AnalysisStore {
   fail(job: AnalysisJob): Promise<void>;
 }
 
+export type PrepareAnalysis = (job: AnalysisJob, signal?: AbortSignal) => Promise<void>;
+
 export async function workOnce(
   queue: AnalysisQueue,
   store: AnalysisStore,
   signal?: AbortSignal,
+  prepare?: PrepareAnalysis,
 ): Promise<boolean> {
   const delivery = await queue.receive(signal);
   if (!delivery) return false;
@@ -18,7 +21,10 @@ export async function workOnce(
   const { job, receipt, attempt } = delivery;
   try {
     if (!job) throw new Error('Invalid analysis job.');
-    if (await store.start(job)) await store.complete(job);
+    if (await store.start(job)) {
+      await prepare?.(job, signal);
+      await store.complete(job);
+    }
   } catch {
     if (attempt >= MAX_ATTEMPTS) {
       if (job) await store.fail(job);
@@ -40,11 +46,12 @@ export async function runWorker(
   store: AnalysisStore,
   signal: AbortSignal,
   reportFailure: () => void,
+  prepare?: PrepareAnalysis,
 ): Promise<void> {
   for (;;) {
     try {
       signal.throwIfAborted();
-      if (await workOnce(queue, store, signal)) continue;
+      if (await workOnce(queue, store, signal, prepare)) continue;
     } catch {
       if (signal.aborted) return;
       reportFailure();

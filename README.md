@@ -85,3 +85,27 @@ pnpm --filter @failscope/api test:db
 ```
 
 The last command uses `DATABASE_URL` to run migrations and exercise the signed webhook, queue, worker, and status transitions against PostgreSQL. It uses the in-memory queue so the retry and dead-letter tests require no AWS resources. Use a dedicated test database.
+
+## Running Phase 4
+
+1. Set up PostgreSQL, SQS, and the webhook as described in [Running Phase 3](#running-phase-3).
+2. Set `GITHUB_APP_ID` and `GITHUB_APP_PRIVATE_KEY` in `.env`. The [GitHub App setup guide](docs/github-app-setup.md) covers the PEM format and the required Actions read permission.
+3. Start the API and worker in separate terminals and trigger a failed workflow in an installed repository.
+
+   ```sh
+   pnpm --filter @failscope/api dev
+   pnpm --filter @failscope/worker dev
+   ```
+
+The worker exchanges its signed App JWT for a cached installation access token and downloads logs for failed or timed-out jobs from the latest run attempt. It strips terminal escapes and timestamps, redacts common credentials, and keeps up to 30 lines before and 10 after each error marker. If the context exceeds the budget, it keeps the first and last error windows. The budget uses 12,000 UTF-8 bytes as a conservative token ceiling. Each individual download is limited to 32 MiB and an oversized download follows the existing retry path. The worker discards the context after extraction and records the existing analysis placeholder.
+
+## Testing Phase 4
+
+```sh
+pnpm --filter @failscope/worker test
+pnpm --filter @failscope/api test:db
+pnpm lint
+pnpm typecheck
+```
+
+The worker suite uses real failure excerpts from Jest, TypeScript, npm, pytest, and Docker, with mocked GitHub requests. It checks that the worker makes no file writes or log writes and sends only status and placeholder fields to the database. The API integration suite uses a dedicated PostgreSQL test database and mocked GitHub responses to verify the full webhook-to-worker flow and the persisted analysis row.

@@ -66,6 +66,29 @@ describe('workOnce', () => {
     expect(queue.deadLetters).toEqual([job]);
   });
 
+  it('retries a failed preparation before completing the job', async () => {
+    let time = 0;
+    const queue = new FakeQueue(() => time);
+    const store = {
+      start: vi.fn().mockResolvedValue(true),
+      complete: vi.fn().mockResolvedValue(undefined),
+      fail: vi.fn(),
+    };
+    const signal = new AbortController().signal;
+    const prepare = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('download failed'))
+      .mockResolvedValueOnce(undefined);
+    await queue.enqueue(job);
+    expect(await workOnce(queue, store, signal, prepare)).toBe(true);
+    expect(store.complete).not.toHaveBeenCalled();
+    time += 2000;
+    expect(await workOnce(queue, store, signal, prepare)).toBe(true);
+    expect(prepare).toHaveBeenCalledWith(job, signal);
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(store.complete).toHaveBeenCalledExactlyOnceWith(job);
+  });
+
   it('leaves a malformed job for redrive without touching the store', async () => {
     const queue = new FakeQueue();
     vi.spyOn(queue, 'receive').mockResolvedValue({ job: null, attempt: 3, receipt: 'invalid' });

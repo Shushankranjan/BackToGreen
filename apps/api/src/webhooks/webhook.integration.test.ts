@@ -11,6 +11,7 @@ import {
   workflowRuns,
 } from '@failscope/db';
 import { FakeQueue } from '@failscope/queue';
+import { createLogPreparation } from '@failscope/worker/prepareLogs';
 import { DrizzleAnalysisStore, PLACEHOLDER } from '@failscope/worker/store';
 import { workOnce } from '@failscope/worker/worker';
 import { createApiServer } from '../app.js';
@@ -161,9 +162,27 @@ describe('webhooks with PostgreSQL', () => {
         expect((await readAnalysis())[0]?.status).toBe('processing');
         await DrizzleAnalysisStore.prototype.complete.call(analysisStore, job);
       });
-    expect(await workOnce(queue, analysisStore)).toBe(true);
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ jobs: [{ id: 77, conclusion: 'failure' }] }))
+      .mockResolvedValueOnce(new Response('Error: runtime-log-marker\nPASSWORD=fixture-password'));
+    const authenticate = vi.fn().mockResolvedValue('fake-token');
+    const prepare = createLogPreparation(client.db, authenticate);
+    try {
+      expect(await workOnce(queue, analysisStore, undefined, prepare)).toBe(true);
+      expect(authenticate).toHaveBeenCalledExactlyOnceWith(installationId);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+    } finally {
+      fetchMock.mockRestore();
+    }
     expect(inspectProcessing).toHaveBeenCalledOnce();
-    expect((await readAnalysis())[0]).toMatchObject({ status: 'done', root_cause: PLACEHOLDER });
+    const completed = (await readAnalysis())[0];
+    expect(completed).toEqual({
+      ...analysis,
+      status: 'done',
+      root_cause: PLACEHOLDER,
+      updated_at: expect.any(Date) as unknown,
+    });
     expect(await workOnce(queue, analysisStore)).toBe(false);
     // SQS may deliver a duplicate even after a successful acknowledgement.
     await queue.enqueue({ analysis_id: analysis.id, workflow_run_id: run.id });

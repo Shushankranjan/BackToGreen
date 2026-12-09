@@ -1,0 +1,11 @@
+FAIL ./test.js
+  ✕ should fail (3 ms)
+
+  ● should fail
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: 2
+    Received: 1
+
+      at Object.toBe (test.js:2:13)
