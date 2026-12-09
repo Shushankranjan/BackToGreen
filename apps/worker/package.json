@@ -6,16 +6,19 @@
   "dependencies": {
     "@failscope/db": "workspace:*",
     "@failscope/queue": "workspace:*",
-    "@failscope/shared": "workspace:*"
+    "@failscope/shared": "workspace:*",
+    "zod": "^3.25.76"
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
+    "eval": "node --env-file-if-exists=../../.env --import tsx src/analysis/evalCli.ts",
     "dev": "tsx watch --env-file=../../.env src/main.ts",
     "start": "tsx src/main.ts"
   },
   "exports": {
-    "./prepareLogs": "./src/prepareLogs.ts",
+    "./analyzeRun": "./src/analyzeRun.ts",
+    "./analyze": "./src/analysis/analyze.ts",
     "./worker": "./src/worker.ts",
     "./store": "./src/store.ts"
   },

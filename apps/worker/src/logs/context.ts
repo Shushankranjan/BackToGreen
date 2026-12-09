@@ -5,7 +5,7 @@ import { redactSecrets } from './redact.js';
 const MAX_CONTEXT_BYTES = 12_000;
 const OMITTED = '\n[... context omitted ...]\n';
 const WINDOW_BUDGET = Math.floor((MAX_CONTEXT_BYTES - Buffer.byteLength(OMITTED)) / 2);
-const marker =
+export const errorMarker =
   /\b(?:\w*error|err!|fail(?:ed|ure)?|exit code|traceback|exception)(?!\w)|\bTS\d{4}:|[✕✖×]|^\s*(?:at\s+\S+.*:\d+|File "[^"]+", line \d+)/i;
 
 function clip(text: string, bytes: number, fromEnd = false): string {
@@ -19,7 +19,7 @@ function clip(text: string, bytes: number, fromEnd = false): string {
 
 function errorWindow(lines: string[], index: number): string {
   const error = lines[index] ?? '';
-  const match = error.search(marker);
+  const match = error.search(errorMarker);
   const before = [...lines.slice(Math.max(0, index - 30), index), error.slice(0, match)].join('\n');
   const after = [error.slice(match), ...lines.slice(index + 1, index + 11)].join('\n');
   const beforeBudget = Math.min(Buffer.byteLength(before), Math.floor(WINDOW_BUDGET / 2));
@@ -41,7 +41,7 @@ export class FailureContext {
     let end = 0;
 
     for (const [index, line] of lines.entries()) {
-      if (!marker.test(line)) continue;
+      if (!errorMarker.test(line)) continue;
       if (firstIndex < 0) firstIndex = index;
       lastIndex = index;
       const from = Math.max(0, index - 30);

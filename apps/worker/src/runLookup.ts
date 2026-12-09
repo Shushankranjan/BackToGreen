@@ -1,11 +1,15 @@
 import { and, eq, installations, repositories, workflowRuns, type Database } from '@failscope/db';
 import type { WorkflowRun } from './github/jobs.js';
 
-export async function findWorkflowRun(db: Database, id: string): Promise<WorkflowRun> {
+export async function findWorkflowRun(
+  db: Database,
+  id: string,
+): Promise<WorkflowRun & { repositoryId: string }> {
   const [run] = await db
     .select({
       installationId: installations.github_installation_id,
       repository: repositories.full_name,
+      repositoryId: repositories.id,
       runId: workflowRuns.github_run_id,
     })
     .from(workflowRuns)

@@ -79,7 +79,7 @@ MCP server  -->  API (read-only)  -->  Database
 - **Database:** PostgreSQL with Drizzle ORM and SQL migrations.
 - **Dashboard:** Next.js (App Router), Tailwind CSS.
 - **Auth for dashboard:** Sign in with GitHub (OAuth).
-- **LLM:** Anthropic Claude API through one wrapper module so the provider can be swapped.
+- **LLM:** Google Gemini API through one wrapper module so the provider can be swapped.
 - **Infra:** Terraform on AWS (Lambda or ECS Fargate, SQS, RDS or Neon Postgres, Secrets Manager, CloudWatch).
 - **CI for this project:** GitHub Actions (lint, typecheck, test).
 - **Testing:** Vitest for unit tests, recorded webhook fixtures for integration tests.

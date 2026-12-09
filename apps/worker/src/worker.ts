@@ -1,19 +1,26 @@
 import { setTimeout } from 'node:timers/promises';
 import { MAX_ATTEMPTS, type AnalysisJob, type AnalysisQueue } from '@failscope/queue';
 
-export interface AnalysisStore {
-  start(job: AnalysisJob): Promise<boolean>;
-  complete(job: AnalysisJob): Promise<void>;
-  fail(job: AnalysisJob): Promise<void>;
+import { InvalidAnalysisError, type Analysis } from './analysis/analyze.js';
+
+export interface RunAnalysis extends Analysis {
+  repositoryId: string;
+  fingerprint: string;
 }
 
-export type PrepareAnalysis = (job: AnalysisJob, signal?: AbortSignal) => Promise<void>;
+export interface AnalysisStore {
+  start(job: AnalysisJob): Promise<boolean>;
+  complete(job: AnalysisJob, result: RunAnalysis): Promise<void>;
+  fail(job: AnalysisJob, reason?: InvalidAnalysisError): Promise<void>;
+}
+
+export type PrepareAnalysis = (job: AnalysisJob, signal?: AbortSignal) => Promise<RunAnalysis>;
 
 export async function workOnce(
   queue: AnalysisQueue,
   store: AnalysisStore,
+  prepare: PrepareAnalysis,
   signal?: AbortSignal,
-  prepare?: PrepareAnalysis,
 ): Promise<boolean> {
   const delivery = await queue.receive(signal);
   if (!delivery) return false;
@@ -22,8 +29,12 @@ export async function workOnce(
   try {
     if (!job) throw new Error('Invalid analysis job.');
     if (await store.start(job)) {
-      await prepare?.(job, signal);
-      await store.complete(job);
+      const result = await prepare(job, signal).catch((error: unknown) => {
+        if (error instanceof InvalidAnalysisError) return error;
+        throw error;
+      });
+      if (result instanceof InvalidAnalysisError) await store.fail(job, result);
+      else await store.complete(job, result);
     }
   } catch {
     if (attempt >= MAX_ATTEMPTS) {
@@ -44,14 +55,14 @@ export async function workOnce(
 export async function runWorker(
   queue: AnalysisQueue,
   store: AnalysisStore,
+  prepare: PrepareAnalysis,
   signal: AbortSignal,
   reportFailure: () => void,
-  prepare?: PrepareAnalysis,
 ): Promise<void> {
   for (;;) {
     try {
       signal.throwIfAborted();
-      if (await workOnce(queue, store, signal, prepare)) continue;
+      if (await workOnce(queue, store, prepare, signal)) continue;
     } catch {
       if (signal.aborted) return;
       reportFailure();

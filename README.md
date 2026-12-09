@@ -73,7 +73,7 @@ Run from the repository root:
    pnpm --filter @failscope/worker dev
    ```
 
-A signed failed workflow delivery creates a queued analysis. The worker marks it processing, then done, and saves placeholder text in `analyses.root_cause`. Failed processing attempts retry after 2 and 4 seconds. After the third failure, the worker attempts to record the failed status and SQS moves the message to the dead-letter queue.
+A signed failed workflow delivery creates a queued analysis. The worker marks it processing, then saves the Phase 5 result and marks it done. Failed processing attempts retry after 2 and 4 seconds. After the third failure, the worker attempts to record the failed status and SQS moves the message to the dead-letter queue.
 
 ## Testing Phase 3
 
@@ -97,7 +97,7 @@ The last command uses `DATABASE_URL` to run migrations and exercise the signed w
    pnpm --filter @failscope/worker dev
    ```
 
-The worker exchanges its signed App JWT for a cached installation access token and downloads logs for failed or timed-out jobs from the latest run attempt. It strips terminal escapes and timestamps, redacts common credentials, and keeps up to 30 lines before and 10 after each error marker. If the context exceeds the budget, it keeps the first and last error windows. The budget uses 12,000 UTF-8 bytes as a conservative token ceiling. Each individual download is limited to 32 MiB and an oversized download follows the existing retry path. The worker discards the context after extraction and records the existing analysis placeholder.
+The worker exchanges its signed App JWT for a cached installation access token and downloads logs for failed or timed-out jobs from the latest run attempt. It strips terminal escapes and timestamps, redacts common credentials, and keeps up to 30 lines before and 10 after each error marker. If the context exceeds the budget, it keeps the first and last error windows. The budget uses 12,000 UTF-8 bytes as a conservative token ceiling. Each individual download is limited to 32 MiB and an oversized download follows the existing retry path. The worker passes the redacted context to Phase 5 for analysis and then discards it.
 
 ## Testing Phase 4
 
@@ -108,4 +108,31 @@ pnpm lint
 pnpm typecheck
 ```
 
-The worker suite uses real failure excerpts from Jest, TypeScript, npm, pytest, and Docker, with mocked GitHub requests. It checks that the worker makes no file writes or log writes and sends only status and placeholder fields to the database. The API integration suite uses a dedicated PostgreSQL test database and mocked GitHub responses to verify the full webhook-to-worker flow and the persisted analysis row.
+The worker suite uses real failure excerpts from Jest, TypeScript, npm, pytest, and Docker, with mocked GitHub requests. It checks that the worker sends redacted context to the analyzer without writing files or logging. The API integration suite uses a dedicated PostgreSQL test database and mocked provider responses to verify the full webhook-to-worker flow and the persisted analysis row.
+
+## Running Phase 5
+
+1. Complete the GitHub App, PostgreSQL, and queue setup above.
+2. Set `GEMINI_API_KEY` in `.env`. The optional `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`.
+3. Run the migration, start the API and worker in separate terminals, and trigger a failed workflow in an installed repository.
+
+   ```sh
+   pnpm --filter @failscope/db db:migrate
+   pnpm --filter @failscope/api dev
+   pnpm --filter @failscope/worker dev
+   ```
+
+The worker sends redacted failure excerpts to the Gemini API. It saves the validated analysis, confidence, fingerprint, model, cumulative input and output token counts, and elapsed model latency in `analyses`. It writes observed failing test names to `test_results` in the same transaction. Two invalid model replies mark the analysis failed with a fixed error message. Provider and transport failures use the queue retry policy.
+
+## Testing Phase 5
+
+```sh
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm --filter @failscope/api test:db
+```
+
+Use a dedicated PostgreSQL test database for the last command. It exercises the real migration and worker persistence using mocked GitHub and Gemini responses.
+
+Run the live evaluation on ten bundled samples with `pnpm --filter @failscope/worker eval`. It uses your configured Gemini model, prints each expected diagnosis alongside the structured result and usage, and exits with an error if a sample fails to produce an analysis. Review the root cause and suggested fix for each sample against its expected diagnosis. The evaluation makes up to twenty billable requests if every sample requires a format retry.

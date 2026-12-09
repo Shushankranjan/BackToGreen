@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   accountTypeSchema,
   analysisStatusSchema,
+  confidenceSchema,
   failureTypeSchema,
   feedbackSignalSchema,
   feedbackSourceSchema,
@@ -82,6 +83,7 @@ export const analysisSchema = z.object({
   status: analysisStatusSchema,
   failure_type: failureTypeSchema.nullable(),
   severity: severitySchema.nullable(),
+  confidence: confidenceSchema.nullable().default(null),
   failed_jobs: z.array(z.string()).nullable(),
   impact: z.string().nullable(),
   root_cause: z.string().nullable(),

@@ -1,7 +1,13 @@
 import { bigint, index, integer, jsonb, pgTable, text, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { repositories } from './auth.js';
 import { baseColumns } from './columns.js';
-import { analysisStatusEnum, failureTypeEnum, severityEnum, testOutcomeEnum } from './enums.js';
+import {
+  analysisStatusEnum,
+  confidenceEnum,
+  failureTypeEnum,
+  severityEnum,
+  testOutcomeEnum,
+} from './enums.js';
 
 export const workflowRuns = pgTable(
   'workflow_runs',
@@ -32,6 +38,7 @@ export const analyses = pgTable(
     status: analysisStatusEnum('status').default('queued').notNull(),
     failure_type: failureTypeEnum('failure_type'),
     severity: severityEnum('severity'),
+    confidence: confidenceEnum('confidence'),
     failed_jobs: jsonb('failed_jobs').$type<string[]>(),
     impact: text('impact'),
     root_cause: text('root_cause'),

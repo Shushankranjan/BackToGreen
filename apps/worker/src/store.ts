@@ -1,8 +1,7 @@
-import { analyses, and, eq, inArray, type Database } from '@failscope/db';
+import { analyses, and, eq, inArray, testResults, type Database } from '@failscope/db';
 import type { AnalysisJob } from '@failscope/queue';
-import type { AnalysisStore } from './worker.js';
-
-export const PLACEHOLDER = 'Placeholder analysis for a failed workflow run.';
+import type { InvalidAnalysisError } from './analysis/analyze.js';
+import type { AnalysisStore, RunAnalysis } from './worker.js';
 
 function matchesJob(job: AnalysisJob) {
   return and(eq(analyses.id, job.analysis_id), eq(analyses.workflow_run_id, job.workflow_run_id));
@@ -27,19 +26,52 @@ export class DrizzleAnalysisStore implements AnalysisStore {
     return false;
   }
 
-  public async complete(job: AnalysisJob): Promise<void> {
-    await this.db
-      .update(analyses)
-      .set({ status: 'done', root_cause: PLACEHOLDER, updated_at: new Date() })
-      .where(and(matchesJob(job), eq(analyses.status, 'processing')));
+  public async complete(job: AnalysisJob, result: RunAnalysis): Promise<void> {
+    const { output } = result;
+    await this.db.transaction(async (tx) => {
+      const [completed] = await tx
+        .update(analyses)
+        .set({
+          status: 'done',
+          failure_type: output.failure_type,
+          severity: output.severity,
+          failed_jobs: [output.failed_job],
+          impact: output.impact,
+          root_cause: output.root_cause,
+          suggested_fix: output.suggested_fix,
+          failing_files: output.failing_files,
+          confidence: output.confidence,
+          error_fingerprint: result.fingerprint,
+          model_used: result.model,
+          tokens_in: result.tokensIn,
+          tokens_out: result.tokensOut,
+          latency_ms: result.latencyMs,
+          error_message: null,
+          updated_at: new Date(),
+        })
+        .where(and(matchesJob(job), eq(analyses.status, 'processing')))
+        .returning({ id: analyses.id });
+
+      const tests = [...new Set(output.failing_tests)];
+      if (completed && tests.length > 0) {
+        await tx.insert(testResults).values(
+          tests.map<typeof testResults.$inferInsert>((name) => ({
+            analysis_id: completed.id,
+            repository_id: result.repositoryId,
+            test_name: name,
+            outcome: 'failed',
+          })),
+        );
+      }
+    });
   }
 
-  public async fail(job: AnalysisJob): Promise<void> {
+  public async fail(job: AnalysisJob, reason?: InvalidAnalysisError): Promise<void> {
     await this.db
       .update(analyses)
       .set({
         status: 'failed',
-        error_message: 'Analysis job exhausted its retries.',
+        error_message: reason?.message ?? 'Analysis job exhausted its retries.',
         updated_at: new Date(),
       })
       .where(and(matchesJob(job), inArray(analyses.status, ['queued', 'processing'])));

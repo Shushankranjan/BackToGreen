@@ -1,0 +1,7 @@
+   Compiling server v0.1.0
+error[E0432]: unresolved import `crate::config`
+ --> src/main.rs:3:12
+  |
+3 | use crate::config::Config;
+  |            ^^^^^^ could not find `config` in the crate root
+error: could not compile `server` (bin "server") due to 1 previous error

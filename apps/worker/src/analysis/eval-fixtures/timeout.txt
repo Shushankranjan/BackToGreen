@@ -1,0 +1,6 @@
+Run pnpm test:e2e
+Running 6 tests using 1 worker
+FAIL checkout.spec.ts › completes checkout
+TimeoutError: page.waitForURL: Timeout 30000ms exceeded.
+Waiting for navigation to "/confirmation".
+Error: Process completed with exit code 1.

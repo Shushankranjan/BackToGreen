@@ -7,12 +7,14 @@ import {
   eq,
   installations,
   runMigrations,
+  testResults,
   webhookEvents,
   workflowRuns,
 } from '@failscope/db';
 import { FakeQueue } from '@failscope/queue';
-import { createLogPreparation } from '@failscope/worker/prepareLogs';
-import { DrizzleAnalysisStore, PLACEHOLDER } from '@failscope/worker/store';
+import { createAnalyzer } from '@failscope/worker/analyze';
+import { createRunAnalysis } from '@failscope/worker/analyzeRun';
+import { DrizzleAnalysisStore } from '@failscope/worker/store';
 import { workOnce } from '@failscope/worker/worker';
 import { createApiServer } from '../app.js';
 import { createLogger } from '../logger.js';
@@ -24,6 +26,17 @@ const secret = 'integration-secret';
 const client = createDbClient();
 const store = new DrizzleWebhookStore(client.db);
 const analysisStore = new DrizzleAnalysisStore(client.db);
+const analyze = createAnalyzer({ GEMINI_API_KEY: 'fixture-key' });
+const unexpectedAnalysis = () => Promise.reject(new Error('Unexpected analysis request.'));
+
+function geminiReply(text: string): Response {
+  return Response.json({
+    modelVersion: 'gemini-integration-test',
+    candidates: [{ content: { parts: [{ text }] } }],
+    usageMetadata: { promptTokenCount: 200, candidatesTokenCount: 80 },
+  });
+}
+
 let time = 0;
 const queue = new FakeQueue(() => time);
 const deliveryPrefix = randomUUID();
@@ -86,7 +99,7 @@ describe('webhooks with PostgreSQL', () => {
       await client.db
         .delete(installations)
         .where(eq(installations.github_installation_id, installationId));
-      for (const id of ['rollback', 'installation', 'run', 'enqueue-retry']) {
+      for (const id of ['rollback', 'installation', 'run', 'enqueue-retry', 'invalid-analysis']) {
         await client.db
           .delete(webhookEvents)
           .where(eq(webhookEvents.github_delivery_id, `${deliveryPrefix}-${id}`));
@@ -157,21 +170,45 @@ describe('webhooks with PostgreSQL', () => {
 
     const inspectProcessing = vi
       .spyOn(analysisStore, 'complete')
-      .mockImplementationOnce(async (job) => {
+      .mockImplementationOnce(async (job, result) => {
         expect(job).toEqual({ analysis_id: analysis.id, workflow_run_id: run.id });
         expect((await readAnalysis())[0]?.status).toBe('processing');
-        await DrizzleAnalysisStore.prototype.complete.call(analysisStore, job);
+        await DrizzleAnalysisStore.prototype.complete.call(analysisStore, job, result);
       });
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(Response.json({ jobs: [{ id: 77, conclusion: 'failure' }] }))
-      .mockResolvedValueOnce(new Response('Error: runtime-log-marker\nPASSWORD=fixture-password'));
+      .mockResolvedValueOnce(
+        new Response(
+          'Error: runtime-log-marker in src/app.test.ts\nFAIL renders summary\nPASSWORD=fixture-password',
+        ),
+      )
+      .mockResolvedValueOnce(geminiReply('invalid JSON'))
+      .mockResolvedValueOnce(
+        geminiReply(
+          JSON.stringify({
+            failure_type: 'test_failure',
+            severity: 'medium',
+            confidence: 'high',
+            failed_job: 'test',
+            impact: 'CI could not verify the summary.',
+            root_cause: 'The summary test failed.',
+            suggested_fix: 'Correct the summary rendering.',
+            failing_files: ['src/app.test.ts'],
+            failing_tests: ['renders summary', 'renders summary'],
+          }),
+        ),
+      );
     const authenticate = vi.fn().mockResolvedValue('fake-token');
-    const prepare = createLogPreparation(client.db, authenticate);
+    const prepare = createRunAnalysis(client.db, authenticate, analyze);
     try {
-      expect(await workOnce(queue, analysisStore, undefined, prepare)).toBe(true);
+      expect(await workOnce(queue, analysisStore, prepare)).toBe(true);
       expect(authenticate).toHaveBeenCalledExactlyOnceWith(installationId);
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenCalledTimes(4);
+      for (const [, request] of fetchMock.mock.calls.slice(2)) {
+        expect(request?.body).toContain('PASSWORD=[REDACTED]');
+        expect(request?.body).not.toContain('fixture-password');
+      }
     } finally {
       fetchMock.mockRestore();
     }
@@ -180,14 +217,35 @@ describe('webhooks with PostgreSQL', () => {
     expect(completed).toEqual({
       ...analysis,
       status: 'done',
-      root_cause: PLACEHOLDER,
+      failure_type: 'test_failure',
+      severity: 'medium',
+      confidence: 'high',
+      failed_jobs: ['test'],
+      impact: 'CI could not verify the summary.',
+      root_cause: 'The summary test failed.',
+      suggested_fix: 'Correct the summary rendering.',
+      failing_files: ['src/app.test.ts'],
+      error_fingerprint: expect.stringMatching(/^[a-f0-9]{64}$/) as unknown,
+      model_used: 'gemini-integration-test',
+      tokens_in: 400,
+      tokens_out: 160,
+      latency_ms: expect.any(Number) as unknown,
       updated_at: expect.any(Date) as unknown,
     });
-    expect(await workOnce(queue, analysisStore)).toBe(false);
+    expect(await workOnce(queue, analysisStore, unexpectedAnalysis)).toBe(false);
     // SQS may deliver a duplicate even after a successful acknowledgement.
     await queue.enqueue({ analysis_id: analysis.id, workflow_run_id: run.id });
-    expect(await workOnce(queue, analysisStore)).toBe(true);
+    expect(await workOnce(queue, analysisStore, unexpectedAnalysis)).toBe(true);
     expect(inspectProcessing).toHaveBeenCalledOnce();
+    expect(
+      await client.db.select().from(testResults).where(eq(testResults.analysis_id, analysis.id)),
+    ).toEqual([
+      expect.objectContaining({
+        repository_id: run.repository_id,
+        test_name: 'renders summary',
+        outcome: 'failed',
+      }) as unknown,
+    ]);
     inspectProcessing.mockRestore();
   });
 
@@ -212,23 +270,59 @@ describe('webhooks with PostgreSQL', () => {
     if (!run) throw new Error('Expected the retried workflow run.');
     const readAnalysis = () =>
       client.db.select().from(analyses).where(eq(analyses.workflow_run_id, run.id));
-    const complete = vi
-      .spyOn(analysisStore, 'complete')
-      .mockRejectedValue(new Error('processing unavailable'));
+    const prepare = vi.fn().mockRejectedValue(new Error('processing unavailable'));
     try {
-      expect(await workOnce(queue, analysisStore)).toBe(true);
+      expect(await workOnce(queue, analysisStore, prepare)).toBe(true);
       time += 2000;
-      expect(await workOnce(queue, analysisStore)).toBe(true);
+      expect(await workOnce(queue, analysisStore, prepare)).toBe(true);
       time += 4000;
-      expect(await workOnce(queue, analysisStore)).toBe(true);
-      expect(await workOnce(queue, analysisStore)).toBe(false);
-      expect(complete).toHaveBeenCalledTimes(3);
+      expect(await workOnce(queue, analysisStore, prepare)).toBe(true);
+      expect(await workOnce(queue, analysisStore, prepare)).toBe(false);
+      expect(prepare).toHaveBeenCalledTimes(3);
       const [failed] = await readAnalysis();
       expect(failed?.status).toBe('failed');
       expect(queue.deadLetters).toEqual([{ analysis_id: failed?.id, workflow_run_id: run.id }]);
     } finally {
       enqueue.mockRestore();
-      complete.mockRestore();
     }
+  });
+
+  it('persists a safe terminal error after two invalid Gemini replies', async () => {
+    const githubRunId = runId + 2;
+    const invalidWorkflow = {
+      ...workflowPayload,
+      workflow_run: { ...workflowPayload.workflow_run, id: githubRunId },
+    };
+    expect((await send('workflow_run', 'invalid-analysis', invalidWorkflow)).status).toBe(200);
+    const [run] = await client.db
+      .select()
+      .from(workflowRuns)
+      .where(eq(workflowRuns.github_run_id, githubRunId));
+    if (!run) throw new Error('Expected the persisted workflow run.');
+
+    const network = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ jobs: [{ id: 77, conclusion: 'failure' }] }))
+      .mockResolvedValueOnce(new Response('Error: runtime-log-marker'))
+      .mockResolvedValueOnce(geminiReply('fixture-private-output'))
+      .mockResolvedValueOnce(geminiReply('{}'));
+    try {
+      const prepare = createRunAnalysis(client.db, () => Promise.resolve('fixture-token'), analyze);
+      expect(await workOnce(queue, analysisStore, prepare)).toBe(true);
+      expect(network).toHaveBeenCalledTimes(4);
+    } finally {
+      network.mockRestore();
+    }
+
+    const [failed] = await client.db
+      .select()
+      .from(analyses)
+      .where(eq(analyses.workflow_run_id, run.id));
+    expect(failed).toMatchObject({
+      status: 'failed',
+      error_message: 'Gemini returned invalid analysis JSON after two attempts.',
+      root_cause: null,
+    });
+    expect(await queue.receive()).toBeNull();
   });
 });

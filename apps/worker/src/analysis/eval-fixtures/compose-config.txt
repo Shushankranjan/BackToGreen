@@ -1,0 +1,3 @@
+Run docker compose config
+validating compose.yaml: services.api.environment must be a mapping
+Error: Process completed with exit code 1.

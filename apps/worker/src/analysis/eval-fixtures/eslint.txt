@@ -1,0 +1,6 @@
+> eslint src
+
+src/client.ts
+  14:9  error  'response' is assigned a value but never used  @typescript-eslint/no-unused-vars
+✖ 1 problem (1 error, 0 warnings)
+Error: Process completed with exit code 1.

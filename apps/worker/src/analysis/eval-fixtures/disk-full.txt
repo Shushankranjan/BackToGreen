@@ -1,0 +1,5 @@
+Run tar -xzf build-cache.tgz -C .cache
+tar: .cache/compiler.bin: Wrote only 4096 of 10240 bytes
+tar: .cache/compiler.bin: Cannot write: No space left on device
+tar: Exiting with failure status due to previous errors
+Error: Process completed with exit code 2.
